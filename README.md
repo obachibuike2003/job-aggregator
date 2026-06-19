@@ -1,6 +1,6 @@
 # Job Aggregator API
 
-A FastAPI service that scrapes remote job listings from multiple sources, deduplicates them, and serves them through a REST API backed by PostgreSQL.
+A Flask service that scrapes remote job listings from multiple sources, deduplicates them, and serves them through a REST API backed by PostgreSQL.
 
 ## Sources
 
@@ -14,11 +14,12 @@ Scraping runs automatically on startup and repeats on a configurable interval (d
 
 ## Tech Stack
 
-- **FastAPI** — REST API
+- **Flask** — REST API
 - **SQLAlchemy + PostgreSQL** — storage
 - **Alembic** — database migrations
 - **APScheduler** — scheduled scraping
 - **Selenium + BeautifulSoup** — scraping
+- **Gunicorn** — production WSGI server
 - **Docker / Docker Compose** — containerised deployment
 
 ## Getting Started
@@ -52,7 +53,7 @@ cp .env.example .env
 # Edit .env with your database credentials
 
 # 5. Run the API
-uvicorn app.main:app --reload
+flask --app wsgi run --host 0.0.0.0 --port 8000
 ```
 
 ## Configuration
@@ -66,15 +67,13 @@ Copy `.env.example` to `.env` and set the values:
 
 ## API Reference
 
-Interactive docs available at `http://localhost:8000/docs`.
-
 ### Endpoints
 
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/health` | Health check |
 | `GET` | `/api/v1/jobs` | List / search jobs |
-| `GET` | `/api/v1/jobs/{id}` | Get a single job |
+| `GET` | `/api/v1/jobs/<id>` | Get a single job |
 | `POST` | `/api/v1/scrape` | Trigger a manual scrape (async) |
 | `GET` | `/api/v1/stats` | Job counts by source |
 
@@ -113,12 +112,12 @@ curl "http://localhost:8000/api/v1/stats"
 Tests use an in-memory SQLite database — no PostgreSQL required.
 
 ```bash
-pip install pytest pytest-mock httpx
+pip install pytest pytest-mock
 pytest tests/ -v
 ```
 
 ```
-46 passed in 0.61s
+46 passed in ~0.6s
 ```
 
 Test coverage:
@@ -131,14 +130,14 @@ Test coverage:
 ```
 job-aggregator/
 ├── app/
-│   ├── main.py           # FastAPI app and lifespan
+│   ├── main.py           # Flask app factory
 │   ├── config.py         # Settings (pydantic-settings)
-│   ├── database.py       # SQLAlchemy engine and session
+│   ├── database.py       # SQLAlchemy engine, session, get_db
 │   ├── models.py         # Job ORM model
 │   ├── schemas.py        # Pydantic schemas
 │   ├── crud.py           # Database operations
 │   ├── api/
-│   │   └── routes.py     # API endpoints
+│   │   └── routes.py     # Flask Blueprint with all endpoints
 │   └── scrapers/
 │       ├── base.py       # Abstract base scraper
 │       ├── remoteok.py   # RemoteOK scraper (JSON API)

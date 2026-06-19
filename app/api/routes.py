@@ -1,47 +1,49 @@
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
-from sqlalchemy.orm import Session
-from typing import List, Optional
+import threading
+from flask import Blueprint, request, jsonify, abort
 from app.database import get_db
 from app import crud, schemas
 from app.scrapers.scheduler import run_all_scrapers
 
-router = APIRouter()
+bp = Blueprint("jobs", __name__)
 
 
-@router.get("/jobs", response_model=List[schemas.Job], summary="List and search jobs")
-def list_jobs(
-    keyword: Optional[str] = None,
-    company: Optional[str] = None,
-    location: Optional[str] = None,
-    source: Optional[str] = None,
-    skip: int = 0,
-    limit: int = 20,
-    db: Session = Depends(get_db),
-):
-    return crud.get_jobs(
-        db, skip=skip, limit=limit,
-        keyword=keyword, company=company,
-        location=location, source=source,
+@bp.get("/jobs")
+def list_jobs():
+    db = get_db()
+    jobs = crud.get_jobs(
+        db,
+        skip=request.args.get("skip", 0, type=int),
+        limit=request.args.get("limit", 20, type=int),
+        keyword=request.args.get("keyword"),
+        company=request.args.get("company"),
+        location=request.args.get("location"),
+        source=request.args.get("source"),
     )
+    return jsonify([schemas.Job.model_validate(j).model_dump(mode="json") for j in jobs])
 
 
-@router.get("/jobs/{job_id}", response_model=schemas.Job, summary="Get a single job by ID")
-def get_job(job_id: int, db: Session = Depends(get_db)):
+@bp.get("/jobs/<int:job_id>")
+def get_job(job_id):
+    db = get_db()
     job = crud.get_job(db, job_id)
     if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
-    return job
+        abort(404)
+    return jsonify(schemas.Job.model_validate(job).model_dump(mode="json"))
 
 
-@router.post("/scrape", status_code=202, summary="Trigger a manual scrape")
-def trigger_scrape(background_tasks: BackgroundTasks):
-    background_tasks.add_task(run_all_scrapers)
-    return {"message": "Scraping started in background"}
+@bp.post("/scrape")
+def trigger_scrape():
+    thread = threading.Thread(target=run_all_scrapers, daemon=True)
+    thread.start()
+    return jsonify({"message": "Scraping started in background"}), 202
 
 
-@router.get("/stats", response_model=schemas.StatsResponse, summary="Job count by source")
-def get_stats(db: Session = Depends(get_db)):
-    return schemas.StatsResponse(
-        total_jobs=crud.count_jobs(db),
-        sources=crud.count_by_source(db),
+@bp.get("/stats")
+def get_stats():
+    db = get_db()
+    return jsonify(
+        schemas.StatsResponse(
+            total_jobs=crud.count_jobs(db),
+            sources=crud.count_by_source(db),
+        ).model_dump()
     )

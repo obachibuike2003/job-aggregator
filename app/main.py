@@ -1,29 +1,27 @@
-from contextlib import asynccontextmanager
-from fastapi import FastAPI
-from app.database import Base, engine
-from app.api.routes import router
-from app.scrapers.scheduler import start_scheduler, run_all_scrapers
+import atexit
+from flask import Flask
+from app.database import Base, engine, close_db
+from app.api.routes import bp
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    run_all_scrapers()
-    scheduler = start_scheduler()
-    yield
-    scheduler.shutdown()
+def create_app(testing=False):
+    app = Flask(__name__)
+    app.config["TESTING"] = testing
 
+    app.teardown_appcontext(close_db)
+    app.register_blueprint(bp, url_prefix="/api/v1")
 
-app = FastAPI(
-    title="Job Aggregator API",
-    description="Scrapes remote jobs from RemoteOK, We Work Remotely, and Himalayas. Deduplicates and stores in PostgreSQL.",
-    version="1.0.0",
-    lifespan=lifespan,
-)
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
 
-app.include_router(router, prefix="/api/v1")
+    if not testing:
+        with app.app_context():
+            Base.metadata.create_all(bind=engine)
 
+        from app.scrapers.scheduler import start_scheduler, run_all_scrapers
+        run_all_scrapers()
+        scheduler = start_scheduler()
+        atexit.register(scheduler.shutdown)
 
-@app.get("/health", tags=["health"])
-def health():
-    return {"status": "ok"}
+    return app

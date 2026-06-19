@@ -18,14 +18,14 @@ class TestHealth:
     def test_health_returns_ok(self, client):
         resp = client.get("/health")
         assert resp.status_code == 200
-        assert resp.json() == {"status": "ok"}
+        assert resp.get_json() == {"status": "ok"}
 
 
 class TestListJobs:
     def test_returns_200(self, client):
         resp = client.get("/api/v1/jobs")
         assert resp.status_code == 200
-        assert isinstance(resp.json(), list)
+        assert isinstance(resp.get_json(), list)
 
     def test_keyword_query_param_accepted(self, client, db):
         crud.upsert_jobs(db, [_make_job(title="Go Developer", url="https://example.com/api/jobs/go-1")])
@@ -36,7 +36,7 @@ class TestListJobs:
         crud.upsert_jobs(db, [_make_job(source="himalayas", url="https://example.com/api/jobs/him-1")])
         resp = client.get("/api/v1/jobs?source=himalayas")
         assert resp.status_code == 200
-        data = resp.json()
+        data = resp.get_json()
         assert all(j["source"] == "himalayas" for j in data)
 
     def test_limit_param(self, client, db):
@@ -44,13 +44,13 @@ class TestListJobs:
         crud.upsert_jobs(db, jobs)
         resp = client.get("/api/v1/jobs?limit=2")
         assert resp.status_code == 200
-        assert len(resp.json()) <= 2
+        assert len(resp.get_json()) <= 2
 
     def test_response_shape(self, client, db):
         crud.upsert_jobs(db, [_make_job(url="https://example.com/api/jobs/shape-1")])
         resp = client.get("/api/v1/jobs")
         assert resp.status_code == 200
-        jobs = resp.json()
+        jobs = resp.get_json()
         if jobs:
             job = jobs[0]
             for field in ("id", "title", "company", "url", "source", "scraped_at"):
@@ -68,7 +68,7 @@ class TestGetJob:
         job_id = jobs[0].id
         resp = client.get(f"/api/v1/jobs/{job_id}")
         assert resp.status_code == 200
-        assert resp.json()["id"] == job_id
+        assert resp.get_json()["id"] == job_id
 
 
 class TestStats:
@@ -79,7 +79,7 @@ class TestStats:
         ])
         resp = client.get("/api/v1/stats")
         assert resp.status_code == 200
-        data = resp.json()
+        data = resp.get_json()
         assert "total_jobs" in data
         assert "sources" in data
         assert isinstance(data["total_jobs"], int)
@@ -91,4 +91,4 @@ class TestScrape:
         mocker.patch("app.api.routes.run_all_scrapers")
         resp = client.post("/api/v1/scrape")
         assert resp.status_code == 202
-        assert "message" in resp.json()
+        assert "message" in resp.get_json()

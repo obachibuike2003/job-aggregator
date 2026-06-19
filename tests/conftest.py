@@ -1,12 +1,11 @@
 import pytest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
-from fastapi.testclient import TestClient
 
-from app.database import Base, get_db
-from app.main import app
+from app.database import Base
+from app.main import create_app
 
 SQLITE_URL = "sqlite:///:memory:"
 
@@ -37,17 +36,8 @@ def db(test_engine):
 
 @pytest.fixture()
 def client(db):
-    def override_get_db():
-        yield db
+    flask_app = create_app(testing=True)
 
-    mock_scheduler = MagicMock()
-    mock_scheduler.shutdown = MagicMock()
-
-    with patch("app.main.run_all_scrapers"), \
-         patch("app.main.start_scheduler", return_value=mock_scheduler), \
-         patch("app.main.Base.metadata.create_all"):
-        app.dependency_overrides[get_db] = override_get_db
-        with TestClient(app) as c:
+    with patch("app.api.routes.get_db", return_value=db):
+        with flask_app.test_client() as c:
             yield c
-
-    app.dependency_overrides.clear()
